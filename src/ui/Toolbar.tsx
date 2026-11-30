@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { db } from '../db/db';
-import { startWatch, stopWatch, getFix } from '../gps/gpsService';
+import { getFix, startWatch, stopWatch, useGps, watchRefCount } from '../gps/gpsService';
 import { getMap } from '../map/mapHandle';
 import { useMeasure } from '../state/measureStore';
 import { act, useUi } from '../state/uiStore';
@@ -27,12 +27,31 @@ async function zoomToParcel() {
   getMap()?.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 30, maxZoom: 19, duration: 700 });
 }
 
-async function locateMe() {
+/**
+ * Locate is a switch. On: the GPS runs and your position shows live (blue dot with its accuracy circle) until you switch it
+ * off. Off: the GPS is released, which saves the battery. Navigation, tracking and the GPS panel keep it on while they need it.
+ */
+async function toggleLocate() {
+  const ui = useUi.getState();
+  if (ui.locateOn) {
+    ui.setLocateOn(false);
+    stopWatch();
+    if (watchRefCount() > 0) ui.toast('Your location stays on while navigation, tracking or the GPS panel is using it.', 'info');
+    return;
+  }
+  ui.setLocateOn(true);
   await startWatch();
   try {
-    const f = await getFix(5000, 20000);
-    getMap()?.flyTo({ center: [f.lon, f.lat], zoom: Math.max(getMap()!.getZoom(), 17), duration: 700 });
-  } finally { setTimeout(stopWatch, 30000); }
+    const f = await getFix(15000, 20000);
+    if (useUi.getState().locateOn) getMap()?.flyTo({ center: [f.lon, f.lat], zoom: Math.max(getMap()!.getZoom(), 17), duration: 700 });
+  } catch (e) {
+    if (useGps.getState().status === 'denied') {
+      if (useUi.getState().locateOn) { useUi.getState().setLocateOn(false); stopWatch(); }
+      ui.toast((e as Error).message, 'error');
+    } else if (useUi.getState().locateOn) {
+      ui.toast('Still looking for a GPS signal. Your location will appear as soon as it is found. Tap Locate again to stop.', 'info');
+    }
+  }
 }
 
 export function Toolbar() {
@@ -60,7 +79,7 @@ export function Toolbar() {
         background: 'rgba(255,255,255,.95)', boxShadow: '0 -1px 4px rgba(0,0,0,.25)', paddingBottom: 'max(4px, env(safe-area-inset-bottom))' }}>
         <Tb id="tb-layers" icon="🗂" text="Layers" on={ui.panel === 'layers'} onClick={() => ui.setPanel(ui.panel === 'layers' ? null : 'layers')} />
         <Tb id="tb-gps" icon="📍" text="GPS pin" on={ui.panel === 'gps'} onClick={() => ui.setPanel(ui.panel === 'gps' ? null : 'gps')} />
-        <Tb id="tb-locate" icon="⌖" text="Locate" onClick={() => void act(locateMe())} />
+        <Tb id="tb-locate" icon="⌖" text="Locate" on={ui.locateOn} onClick={() => void act(toggleLocate())} />
         <Tb id="tb-measure" icon="📏" text="Measure" on={measuring} onClick={() => { useMeasure.getState().clear(); ui.setTool(measuring ? { type: 'none' } : { type: 'measure' }); }} />
         <Tb id="tb-track" icon="👣" text="Track" on={ui.panel === 'tracks'} badge={recording} onClick={() => ui.setPanel(ui.panel === 'tracks' ? null : 'tracks')} />
         <Tb id="tb-add" icon="➕" text="Tap-add" on={ui.tool.type === 'addPoi'} onClick={() => ui.setTool(ui.tool.type === 'addPoi' ? { type: 'none' } : { type: 'addPoi' })} />

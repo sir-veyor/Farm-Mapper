@@ -19,6 +19,8 @@ Every install starts with one empty **Tracking** layer (added once, remembered b
 
 ## Field tools
 
+- **Locate** is a switch: on shows your position live (blue dot with its accuracy circle) until you switch it off, which
+  releases the GPS and saves battery. Navigating, tracking and the GPS panel keep the GPS on only while they need it.
 - **Navigate**: open a pin and tap Navigate for distance (feet) and an arrow to it, plus a dashed guide line on the map.
   The arrow uses your walking direction (GPS) when moving and the phone compass when still. Compasses report magnetic
   north, so `MAGNETIC_DECLINATION_DEG` (src/config.ts) is applied. iPhones ask for motion permission.

@@ -17,6 +17,7 @@ interface UiState {
   tool: Tool;
   follow: boolean;
   nav: NavTarget | null;
+  locateOn: boolean; // the Locate toggle: show my position live (and keep the GPS on) until switched off
   confirmReq: ConfirmReq | null;
   toast: (text: string, kind?: Toast['kind']) => void;
   dismissToast: (id: number) => void;
@@ -28,6 +29,7 @@ interface UiState {
   setTool: (t: Tool) => void;
   setFollow: (f: boolean) => void;
   setNav: (n: NavTarget | null) => void;
+  setLocateOn: (on: boolean) => void;
   confirm: (message: string, okLabel?: string) => Promise<boolean>;
   resolveConfirm: (ok: boolean) => void;
 }
@@ -44,6 +46,7 @@ export const useUi = create<UiState>((set, get) => ({
   tool: { type: 'none' },
   follow: false,
   nav: null,
+  locateOn: false,
   confirmReq: null,
   toast: (text, kind = 'info') => {
     const id = nextId++;
@@ -59,6 +62,7 @@ export const useUi = create<UiState>((set, get) => ({
   setTool: (tool) => set({ tool }),
   setFollow: (follow) => set({ follow }),
   setNav: (nav) => set({ nav }),
+  setLocateOn: (locateOn) => set({ locateOn }),
   confirm: (message, okLabel = 'Delete') =>
     new Promise<boolean>((resolve) => set({ confirmReq: { message, okLabel, resolve } })),
   resolveConfirm: (ok) => { get().confirmReq?.resolve(ok); set({ confirmReq: null }); },

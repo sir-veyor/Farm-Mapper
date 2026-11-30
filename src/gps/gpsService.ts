@@ -41,7 +41,7 @@ export async function startWatch(): Promise<void> {
   if (!navigator.geolocation) { useGps.setState({ status: 'unavailable' }); return; }
   const { gps } = await getSettings();
   if (watchId !== undefined || refs === 0) return;
-  useGps.setState({ status: 'acquiring' });
+  useGps.setState({ status: 'acquiring', last: null }); // a new watch never shows the position from an earlier session
   watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 0, timeout: gps.timeoutS * 1000 });
 }
 
@@ -54,6 +54,9 @@ export function stopWatch(): void {
   }
 }
 
+/** How many features currently want the GPS on (locate, navigate, tracking, the GPS panel...). */
+export const watchRefCount = (): number => refs;
+
 /** Subscribe to every new fix (needs an active watch). Returns the unsubscribe function. */
 export function onFix(cb: (f: Fix) => void): () => void {
   listeners.add(cb);
@@ -65,11 +68,13 @@ export function getFix(maxAgeMs: number, timeoutMs: number): Promise<Fix> {
   const { last } = useGps.getState();
   if (last && Date.now() - last.time < maxAgeMs) return Promise.resolve(last);
   return new Promise((resolve, reject) => {
-    const done = (f: Fix) => { clearTimeout(t); listeners.delete(done); resolve(f); };
+    const cleanup = () => { clearTimeout(t); listeners.delete(done); unsub(); };
+    const done = (f: Fix) => { cleanup(); resolve(f); };
+    const denied = () => new Error('Location permission is denied. Allow location for this site in your phone settings.');
+    const unsub = useGps.subscribe((s) => { if (s.status === 'denied') { cleanup(); reject(denied()); } }); // fail fast, do not wait out the timeout
     const t = setTimeout(() => {
-      listeners.delete(done);
-      const s = useGps.getState().status;
-      reject(new Error(s === 'denied' ? 'Location permission is denied.' : 'No GPS fix yet. Move to open sky and try again.'));
+      cleanup();
+      reject(useGps.getState().status === 'denied' ? denied() : new Error('No GPS fix yet. Move to open sky and try again.'));
     }, timeoutMs);
     listeners.add(done);
   });
